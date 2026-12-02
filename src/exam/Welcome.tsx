@@ -8,9 +8,11 @@ import {
   LogOut,
   Mic,
   PenLine,
+  RefreshCw,
   Search,
   ShieldCheck,
   Sparkles,
+  WifiOff,
 } from "lucide-react";
 import { Button, Field, Notice } from "../components/ui";
 import { SiteFooter, SiteHeader } from "../components/SiteHeader";
@@ -23,6 +25,7 @@ import {
   signOutCandidate,
   type CandidateAccount,
 } from "../lib/api";
+import { SERVICE_DOWN_MESSAGE, isServiceUnavailable } from "../lib/apiErrors";
 import { errorMessage } from "../lib/utils";
 
 const SECTIONS = [
@@ -65,12 +68,19 @@ export default function Welcome() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
+  // A short backend outage must not read as "wrong password": it gets its own
+  // notice with a retry that keeps everything the visitor typed.
+  const [serviceDown, setServiceDown] = useState(false);
 
   useEffect(() => {
     let active = true;
     getCandidateAccount()
       .then((value) => {
         if (active) setAccount(value);
+      })
+      .catch(() => {
+        // An unreadable session only means "signed out" on this screen.
+        if (active) setAccount(null);
       })
       .finally(() => {
         if (active) setChecking(false);
@@ -80,24 +90,39 @@ export default function Welcome() {
     };
   }, []);
 
-  async function handleLogin(event: React.FormEvent) {
-    event.preventDefault();
+  function reportFailure(err: unknown) {
+    if (isServiceUnavailable(err)) {
+      setServiceDown(true);
+      setError(null);
+      return;
+    }
+    setServiceDown(false);
+    setError(errorMessage(err));
+  }
+
+  async function submitLogin() {
     setBusy(true);
     setError(null);
+    setServiceDown(false);
     try {
       await signInCandidate(email, password);
       navigate("/cuenta");
     } catch (err) {
-      setError(errorMessage(err));
+      reportFailure(err);
     } finally {
       setBusy(false);
     }
   }
 
-  async function handleRegister(event: React.FormEvent) {
+  function handleLogin(event: React.FormEvent) {
     event.preventDefault();
+    void submitLogin();
+  }
+
+  async function submitRegister() {
     setError(null);
     setMessage(null);
+    setServiceDown(false);
 
     if (fullName.trim().length < 3) {
       setError("Escribe tu nombre y apellidos.");
@@ -124,10 +149,15 @@ export default function Welcome() {
         navigate("/cuenta");
       }
     } catch (err) {
-      setError(errorMessage(err));
+      reportFailure(err);
     } finally {
       setBusy(false);
     }
+  }
+
+  function handleRegister(event: React.FormEvent) {
+    event.preventDefault();
+    void submitRegister();
   }
 
   return (
@@ -318,6 +348,30 @@ export default function Welcome() {
                       ))}
                     </div>
 
+                    {serviceDown && (
+                      <div className="mt-4">
+                        <Notice tone="warning">
+                          <div className="flex items-start gap-2">
+                            <WifiOff className="mt-0.5 size-3.5 shrink-0" />
+                            <div className="min-w-0">
+                              <p className="font-semibold">Sunucuya şu anda ulaşılamıyor</p>
+                              <p className="mt-1 text-[12px] leading-relaxed">
+                                {SERVICE_DOWN_MESSAGE}
+                              </p>
+                              <button
+                                type="button"
+                                onClick={() => void (mode === "login" ? submitLogin() : submitRegister())}
+                                disabled={busy}
+                                className="mt-2 inline-flex items-center gap-1 text-[11.5px] font-semibold text-accent-ink underline underline-offset-2 disabled:opacity-40"
+                              >
+                                <RefreshCw className="size-3" />
+                                Tekrar dene
+                              </button>
+                            </div>
+                          </div>
+                        </Notice>
+                      </div>
+                    )}
                     {error && (
                       <div className="mt-4">
                         <Notice tone="danger">{error}</Notice>

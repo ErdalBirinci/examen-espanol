@@ -336,6 +336,20 @@ The `404.html` fallback is required because GitHub Pages has no server-side rewr
 - The email link lands on `/cuenta/restablecer`, where the candidate sets a new password.
 - If Supabase falls back to the Site URL instead of the configured redirect, the app moves the recovery hash to `/cuenta/restablecer` before the session is lost.
 
+## When candidates cannot register
+
+Registration needs only an e-mail address and an 8-character password; an administrator assigns the exam afterwards. When the form refuses, it names the reason:
+
+| Message | Meaning | What to do |
+| --- | --- | --- |
+| Sunucuya şu anda ulaşılamıyor (+ *Tekrar dene*) | The project did not answer: a network drop, a 5xx response or a paused Supabase project. It is not a password problem, and the typed values are kept. | Check the project in the Supabase dashboard, unpause it if needed, then retry. |
+| Bu e-posta ile zaten bir hesap var | The address is already registered, so the earlier sign-up went through. | Use *Iniciar sesión*, or send a password reset. |
+| Çok fazla deneme yapıldı | The Auth rate limit (30 requests per hour per IP by default). A whole classroom behind one NAT address can reach it. | Wait a few minutes or raise the limit under Auth → Rate limits. |
+| Yeni kayıtlar şu anda kapalı | `disable_signup` is enabled for the project. | Enable e-mail sign-ups under Auth → Providers → Email. |
+| E-posta adresi henüz doğrulanmadı | *Confirm email* is on and the confirmation link was never used. | Disable confirmation, or add a custom SMTP provider and confirm the address under Auth → Users. The built-in mailer only reaches project members. |
+
+A short outage no longer signs a candidate out of `/cuenta`: the stored session is read first, and a failed verification is treated as "still signed in" only while the service is unreachable.
+
 ## Optional result emails
 
 The `supabase/functions/notify-result` Edge Function sends a result summary through Resend when an administrator saves the final grading. It requires these function secrets:

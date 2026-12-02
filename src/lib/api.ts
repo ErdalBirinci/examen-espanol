@@ -1,3 +1,4 @@
+import { ServiceUnavailableError, authErrorMessage, isServiceUnavailable } from "./apiErrors";
 import {
   MAX_AUDIO_BYTES,
   MEDIA_BUCKET,
@@ -34,6 +35,31 @@ const ADMIN_EMAIL_DOMAIN = "examen.local";
 
 function fail(message: string): never {
   throw new Error(message);
+}
+
+/**
+ * Ağ kesintisini çağıran tarafın ayırt edebileceği bir hataya çevirir; ekranlar
+ * böylece "tekrar dene" gösterebiliyor, kullanıcı da yanlış şifre sanmıyor.
+ */
+function failService(error: unknown, fallback = "İşlem tamamlanamadı"): never {
+  if (isServiceUnavailable(error)) throw new ServiceUnavailableError();
+  fail(authErrorMessage(error, fallback));
+}
+
+/** Veri okuma hataları: kesinti ayrı mesajla, gerçek hata ayrıntısıyla döner. */
+function failQuery(error: { message?: string } | null, prefix: string): never {
+  if (isServiceUnavailable(error)) throw new ServiceUnavailableError();
+  fail(`${prefix}: ${error?.message ?? "bilinmeyen hata"}`);
+}
+
+function accountFromUser(user: { id: string; email?: string | null; user_metadata?: unknown }) {
+  if (!user.email) return null;
+  const metadata = (user.user_metadata ?? {}) as { full_name?: string };
+  return {
+    id: user.id,
+    email: user.email,
+    fullName: metadata.full_name?.trim() || user.email.split("@")[0],
+  };
 }
 
 /* ------------------------------------------------------------------ */
@@ -317,15 +343,18 @@ export interface Assignment {
 }
 
 export async function getCandidateAccount(): Promise<CandidateAccount | null> {
-  const { data } = await supabase.auth.getUser();
-  const user = data.user;
-  if (!user?.email) return null;
-  const metadata = (user.user_metadata ?? {}) as { full_name?: string };
-  return {
-    id: user.id,
-    email: user.email,
-    fullName: metadata.full_name?.trim() || user.email.split("@")[0],
-  };
+  // The stored session is read locally first: a short outage must not look like
+  // a signed-out visitor and bounce the candidate off /cuenta.
+  const { data: sessionData } = await supabase.auth.getSession();
+  const local = sessionData.session?.user;
+  if (!local) return null;
+
+  const { data, error } = await supabase.auth.getUser();
+  if (error) {
+    if (isServiceUnavailable(error)) return accountFromUser(local);
+    return null;
+  }
+  return accountFromUser(data.user ?? local);
 }
 
 /**
@@ -344,12 +373,7 @@ export async function registerCandidate(input: {
     password: input.password,
     options: { data: { full_name: input.fullName.trim() } },
   });
-  if (error) {
-    if (/already|registered|exists/i.test(error.message)) {
-      fail("Bu e-posta ile zaten bir hesap var. Giriş yapmayı dene.");
-    }
-    fail(`Kayıt tamamlanamadı: ${error.message}`);
-  }
+  if (error) failService(error, "Kayıt tamamlanamadı");
   return { needsConfirmation: !data.session };
 }
 
@@ -358,7 +382,7 @@ export async function signInCandidate(email: string, password: string): Promise<
     email: email.trim().toLowerCase(),
     password,
   });
-  if (error) fail("E-posta veya şifre hatalı.");
+  if (error) failService(error, "Giriş yapılamadı");
 }
 
 export async function signOutCandidate(): Promise<void> {
@@ -376,12 +400,7 @@ export async function requestPasswordReset(email: string): Promise<void> {
   const { error } = await supabase.auth.resetPasswordForEmail(email.trim().toLowerCase(), {
     redirectTo: passwordResetRedirectUrl(),
   });
-  if (error) {
-    if (/rate limit|too many/i.test(error.message)) {
-      fail("Çok fazla e-posta isteği gönderildi. Birkaç dakika sonra tekrar dene.");
-    }
-    fail(`Şifre sıfırlama e-postası gönderilemedi: ${error.message}`);
-  }
+  if (error) failService(error, "Şifre sıfırlama e-postası gönderilemedi");
 }
 
 /**
@@ -456,23 +475,18 @@ function clearRecoveryParams() {
 
 export async function updateCandidatePassword(password: string): Promise<void> {
   const { error } = await supabase.auth.updateUser({ password });
-  if (error) {
-    if (/weak|at least|password/i.test(error.message)) {
-      fail("Şifre güncellenemedi. En az 8 karakterlik daha güçlü bir şifre dene.");
-    }
-    fail(`Şifre güncellenemedi: ${error.message}`);
-  }
+  if (error) failService(error, "Şifre güncellenemedi");
 }
 
 export async function listMyAssignments(): Promise<Assignment[]> {
   const { data, error } = await supabase.rpc("candidate_assignments");
-  if (error) fail(`Sınavlar yüklenemedi: ${error.message}`);
+  if (error) failQuery(error, "Sınavlar yüklenemedi");
   return (data ?? []) as unknown as Assignment[];
 }
 
 export async function getAssignment(id: string): Promise<Assignment | null> {
   const { data, error } = await supabase.rpc("candidate_assignments");
-  if (error) fail(`Sınav bilgisi yüklenemedi: ${error.message}`);
+  if (error) failQuery(error, "Sınav bilgisi yüklenemedi");
   const rows = (data ?? []) as unknown as Assignment[];
   return rows.find((row) => row.id === id) ?? null;
 }
@@ -631,7 +645,10 @@ export async function signInAdmin(username: string, password: string) {
     email: usernameToEmail(username),
     password,
   });
-  if (error) fail("Kullanıcı adı veya şifre hatalı.");
+  if (error) {
+    if (isServiceUnavailable(error)) throw new ServiceUnavailableError();
+    fail("Kullanıcı adı veya şifre hatalı.");
+  }
   return data.session;
 }
 
