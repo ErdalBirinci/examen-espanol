@@ -1,4 +1,9 @@
-import { ServiceUnavailableError, authErrorMessage, isServiceUnavailable } from "./apiErrors";
+import {
+  ServiceUnavailableError,
+  authErrorMessage,
+  isServiceUnavailable,
+  type UiLanguage,
+} from "./apiErrors";
 import {
   MAX_AUDIO_BYTES,
   MEDIA_BUCKET,
@@ -32,6 +37,7 @@ import type {
 } from "./types";
 
 const ADMIN_EMAIL_DOMAIN = "examen.local";
+const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 
 function fail(message: string): never {
   throw new Error(message);
@@ -41,9 +47,13 @@ function fail(message: string): never {
  * Ağ kesintisini çağıran tarafın ayırt edebileceği bir hataya çevirir; ekranlar
  * böylece "tekrar dene" gösterebiliyor, kullanıcı da yanlış şifre sanmıyor.
  */
-function failService(error: unknown, fallback = "İşlem tamamlanamadı"): never {
-  if (isServiceUnavailable(error)) throw new ServiceUnavailableError();
-  fail(authErrorMessage(error, fallback));
+function failService(
+  error: unknown,
+  fallback = "İşlem tamamlanamadı",
+  language: UiLanguage = "tr",
+): never {
+  if (isServiceUnavailable(error)) throw new ServiceUnavailableError(language);
+  fail(authErrorMessage(error, fallback, language));
 }
 
 /** Veri okuma hataları: kesinti ayrı mesajla, gerçek hata ayrıntısıyla döner. */
@@ -373,7 +383,7 @@ export async function registerCandidate(input: {
     password: input.password,
     options: { data: { full_name: input.fullName.trim() } },
   });
-  if (error) failService(error, "Kayıt tamamlanamadı");
+  if (error) failService(error, "No hemos podido crear la cuenta", "es");
   return { needsConfirmation: !data.session };
 }
 
@@ -382,7 +392,7 @@ export async function signInCandidate(email: string, password: string): Promise<
     email: email.trim().toLowerCase(),
     password,
   });
-  if (error) failService(error, "Giriş yapılamadı");
+  if (error) failService(error, "No hemos podido iniciar sesión", "es");
 }
 
 export async function signOutCandidate(): Promise<void> {
@@ -396,11 +406,18 @@ function passwordResetRedirectUrl(): string {
   return `${window.location.origin}${base.endsWith("/") ? base : `${base}/`}cuenta/restablecer`;
 }
 
-export async function requestPasswordReset(email: string): Promise<void> {
+export async function requestPasswordReset(
+  email: string,
+  language: UiLanguage = "es",
+): Promise<void> {
   const { error } = await supabase.auth.resetPasswordForEmail(email.trim().toLowerCase(), {
     redirectTo: passwordResetRedirectUrl(),
   });
-  if (error) failService(error, "Şifre sıfırlama e-postası gönderilemedi");
+  const fallback =
+    language === "es"
+      ? "No hemos podido enviar el correo de recuperación"
+      : "Şifre sıfırlama e-postası gönderilemedi";
+  if (error) failService(error, fallback, language);
 }
 
 /**
@@ -475,7 +492,7 @@ function clearRecoveryParams() {
 
 export async function updateCandidatePassword(password: string): Promise<void> {
   const { error } = await supabase.auth.updateUser({ password });
-  if (error) failService(error, "Şifre güncellenemedi");
+  if (error) failService(error, "No hemos podido actualizar la contraseña", "es");
 }
 
 export async function listMyAssignments(): Promise<Assignment[]> {
@@ -519,6 +536,16 @@ function isMissingFunction(error: { code?: string | null; message?: string | nul
     error?.code === "PGRST202" ||
     /could not find the function/i.test(error?.message ?? "")
   );
+}
+
+/** A write that fails only because the database has not been migrated yet. */
+function isMissingColumn(
+  error: { code?: string | null; message?: string | null } | null,
+  column: string,
+): boolean {
+  if (error?.code === "PGRST204" || error?.code === "42703") return true;
+  const message = error?.message ?? "";
+  return message.toLowerCase().includes(column.toLowerCase()) && /does not exist|could not find/i.test(message);
 }
 
 function dbDetail(error: { code?: string | null; message?: string | null; details?: string | null }) {
@@ -811,7 +838,8 @@ export async function deleteManagedCandidate(email: string): Promise<void> {
 }
 
 export async function sendManagedCandidatePasswordReset(email: string): Promise<void> {
-  await requestPasswordReset(email);
+  // The administrator triggers this from the console, so the feedback is Turkish.
+  await requestPasswordReset(email, "tr");
 }
 
 export async function deleteCandidateRecordings(paths: string[]): Promise<void> {
@@ -1204,9 +1232,56 @@ export async function saveListening(input: ListeningInput): Promise<void> {
   if (error) fail(`Dinleme kaydı kaydedilemedi: ${error.message}`);
 }
 
+/**
+ * Deletes a listening track. The server first detaches anything that still
+ * points at the track (exam drafts, attempts), so a track an exam used can be
+ * removed instead of failing with a raw foreign-key error. Databases without
+ * the helper function keep the old direct delete.
+ */
 export async function deleteListening(item: ListeningItem): Promise<void> {
-  const { error } = await supabase.from("listening_items").delete().eq("id", item.id);
-  if (error) fail(`Dinleme kaydı silinemedi: ${error.message}`);
+  const { data, error } = await supabase.rpc("admin_delete_listening_item", {
+    p_item_id: item.id,
+  });
+
+  if (!error) {
+    const stored = typeof data === "string" ? data.trim() : "";
+    await supabase.storage.from(MEDIA_BUCKET).remove([stored || item.audio_path]);
+    return;
+  }
+
+  const raw = dbDetail(error);
+  if (!isMissingFunction(error)) {
+    if (raw.includes("UNAUTHORIZED")) {
+      fail(
+        "Dinleme kaydını silmek için yönetici yetkisi gerekiyor. Oturumu kapatıp yönetici hesabıyla yeniden giriş yap.",
+      );
+    }
+    if (raw.includes("LISTENING_NOT_FOUND")) {
+      fail("Bu dinleme kaydı zaten silinmiş. Listeyi yenile.");
+    }
+    if (/foreign key|23503/i.test(raw)) {
+      fail(
+        "Bu dinleme kaydı bir sınav taslağına bağlı ve silme tamamlanamadı. " +
+          "Supabase SQL Editor'de supabase/migrations/20261205_a2_bank_and_listening_fix.sql dosyasını bir kez çalıştır; " +
+          `sonrasında panelden silinebilir. Ayrıntı: ${raw}`,
+      );
+    }
+    fail(`Dinleme kaydı silinemedi: ${raw}`);
+  }
+
+  // Function not deployed yet: direct delete, but explain a blocked delete.
+  const direct = await supabase.from("listening_items").delete().eq("id", item.id);
+  if (direct.error) {
+    const detail = dbDetail(direct.error);
+    if (/foreign key|23503/i.test(detail)) {
+      fail(
+        "Bu dinleme kaydı başka bir sınavda kullanıldığı için silinemedi. " +
+          "Supabase SQL Editor'de supabase/migrations/20261205_a2_bank_and_listening_fix.sql dosyasını bir kez çalıştır; " +
+          "ardından silmeyi panelden tekrar dene.",
+      );
+    }
+    fail(`Dinleme kaydı silinemedi: ${detail}`);
+  }
   await supabase.storage.from(MEDIA_BUCKET).remove([item.audio_path]);
 }
 
@@ -1237,6 +1312,7 @@ export interface ListeningQuestionInput {
   prompt: string;
   options: string[];
   correct_index: number;
+  image_path?: string | null;
   position: number;
 }
 
@@ -1246,13 +1322,22 @@ export async function saveListeningQuestion(input: ListeningQuestionInput): Prom
     prompt: input.prompt.trim(),
     options: input.options.map((option) => option.trim()),
     correct_index: input.correct_index,
+    image_path: input.image_path?.trim() || null,
     position: input.position,
   };
   const query = input.id
     ? supabase.from("listening_questions").update(payload).eq("id", input.id)
     : supabase.from("listening_questions").insert(payload);
   const { error } = await query;
-  if (error) fail(`Dinleme sorusu kaydedilemedi: ${error.message}`);
+  if (error) {
+    if (isMissingColumn(error, "image_path")) {
+      fail(
+        "Soru görseli alanı veritabanında henüz yok. Supabase SQL Editor'de " +
+          "supabase/migrations/20261205_listening_question_images.sql dosyasını bir kez çalıştır, sonra kaydetmeyi tekrar dene.",
+      );
+    }
+    fail(`Dinleme sorusu kaydedilemedi: ${error.message}`);
+  }
 }
 
 export async function deleteListeningQuestion(id: string): Promise<void> {
@@ -1268,6 +1353,21 @@ export async function uploadListeningAudio(file: File): Promise<string> {
     upsert: false,
   });
   if (error) fail(`Ses dosyası yüklenemedi: ${error.message}`);
+  return path;
+}
+
+/** Uploads a picture that belongs to one listening question. */
+export async function uploadListeningImage(file: File): Promise<string> {
+  if (!file.type.startsWith("image/")) {
+    fail("Görsel dosyası seç (JPG, PNG veya WebP).");
+  }
+  if (file.size > MAX_IMAGE_BYTES) fail("Görsel 5 MB sınırını aşıyor.");
+  const path = `listening/${crypto.randomUUID()}-${file.name.replace(/[^a-zA-Z0-9._-]/g, "_")}`;
+  const { error } = await supabase.storage.from(MEDIA_BUCKET).upload(path, file, {
+    contentType: file.type || "image/jpeg",
+    upsert: false,
+  });
+  if (error) fail(`Görsel yüklenemedi: ${error.message}`);
   return path;
 }
 

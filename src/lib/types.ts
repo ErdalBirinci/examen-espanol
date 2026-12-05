@@ -77,6 +77,8 @@ export interface ListeningQuestion {
   item_id: string;
   prompt: string;
   options: string[];
+  /** Optional picture shown with the question (exam-media path). */
+  image_path?: string | null;
   position: number;
 }
 

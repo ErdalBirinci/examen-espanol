@@ -1,7 +1,7 @@
 import { Check, Headphones } from "lucide-react";
 import { SectionEmpty, StepFooter, StepHeader } from "./Shell";
 import AudioPlayer from "./AudioPlayer";
-import { listeningAudioUrl } from "../lib/api";
+import { listeningAudioUrl, promptImageUrl } from "../lib/api";
 import type { ListeningExam } from "../lib/types";
 import { cn } from "../lib/utils";
 
@@ -103,6 +103,14 @@ export default function ListeningStep({
                     {question.prompt}
                   </p>
                 </div>
+
+                {question.image_path && (
+                  <img
+                    src={promptImageUrl(question.image_path)}
+                    alt={`Imagen de la pregunta ${rowIndex + 1}`}
+                    className="mt-3 max-h-56 rounded-xl border border-line/80 bg-white object-contain sm:ml-8"
+                  />
+                )}
 
                 <div
                   role="radiogroup"

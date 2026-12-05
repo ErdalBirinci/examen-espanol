@@ -6,9 +6,11 @@ import {
   listAllListeningQuestions,
   listListening,
   listeningAudioUrl,
+  promptImageUrl,
   saveListening,
   saveListeningQuestion,
   uploadListeningAudio,
+  uploadListeningImage,
 } from "../lib/api";
 import type { Level, ListeningItem, ListeningQuestionAdmin } from "../lib/types";
 import { errorMessage, formatBytes } from "../lib/utils";
@@ -50,6 +52,9 @@ export default function Listening() {
   const [questionPosition, setQuestionPosition] = useState(1);
   const [questionSaving, setQuestionSaving] = useState(false);
   const [questionError, setQuestionError] = useState<string | null>(null);
+  // Optional picture that belongs to the question being edited.
+  const [questionImage, setQuestionImage] = useState("");
+  const [questionImageUploading, setQuestionImageUploading] = useState(false);
   const [questionToDelete, setQuestionToDelete] = useState<ListeningQuestionAdmin | null>(null);
   const [questionDeleting, setQuestionDeleting] = useState(false);
 
@@ -173,6 +178,7 @@ export default function Listening() {
     setQuestionItemId(itemId);
     setEditingQuestion(null);
     setQuestionPrompt("");
+    setQuestionImage("");
     setQuestionOptions(["", "", ""]);
     setQuestionCorrect(0);
     setQuestionPosition(nextPosition);
@@ -184,12 +190,26 @@ export default function Listening() {
     setQuestionItemId(question.item_id);
     setEditingQuestion(question);
     setQuestionPrompt(question.prompt);
+    setQuestionImage(question.image_path ?? "");
     const options = question.options.filter((option) => option.trim());
     setQuestionOptions(options.length >= MIN_OPTIONS ? options : ["", "", "", ""]);
     setQuestionCorrect(Math.min(question.correct_index, Math.max(options.length - 1, 0)));
     setQuestionPosition(question.position);
     setQuestionError(null);
     setQuestionOpen(true);
+  }
+
+  async function pickQuestionImage(file: File | null) {
+    if (!file) return;
+    setQuestionImageUploading(true);
+    setQuestionError(null);
+    try {
+      setQuestionImage(await uploadListeningImage(file));
+    } catch (err) {
+      setQuestionError(errorMessage(err));
+    } finally {
+      setQuestionImageUploading(false);
+    }
   }
 
   function removeOption(index: number) {
@@ -225,6 +245,7 @@ export default function Listening() {
         prompt: questionPrompt,
         options: trimmedOptions,
         correct_index: questionCorrect,
+        image_path: questionImage.trim() || null,
         position: Number(questionPosition) || 0,
       });
       setQuestionOpen(false);
@@ -392,6 +413,13 @@ export default function Listening() {
                                   </span>
                                   {question.prompt}
                                 </p>
+                                {question.image_path && (
+                                  <img
+                                    src={promptImageUrl(question.image_path)}
+                                    alt={`Soru ${index + 1} görseli`}
+                                    className="mt-2 max-h-24 rounded-lg border border-line bg-white object-contain"
+                                  />
+                                )}
                                 <p className="mt-1 text-[11px] text-muted">
                                   Doğru: {LETTERS[question.correct_index] ?? "?"} ·{" "}
                                   {question.options[question.correct_index]}
@@ -538,6 +566,54 @@ export default function Listening() {
               value={questionPrompt}
               onChange={(event) => setQuestionPrompt(event.target.value)}
             />
+          </Field>
+
+          <Field
+            label="Görsel (opsiyonel)"
+            hint="Sorunun yanında gösterilir. JPG, PNG veya WebP · maksimum 5 MB."
+          >
+            <div className="space-y-2">
+              <label className="flex cursor-pointer items-center gap-3 rounded-xl border border-dashed border-[#d5d5dd] bg-[#fcfcfe] px-4 py-3 transition hover:border-accent/50">
+                {questionImageUploading ? (
+                  <Spinner className="size-4" />
+                ) : (
+                  <Upload className="size-4 text-faint" />
+                )}
+                <span className="text-[12px] text-muted">
+                  {questionImageUploading
+                    ? "Görsel yükleniyor…"
+                    : questionImage.trim()
+                      ? "Görseli değiştir"
+                      : "Görsel yükle"}
+                </span>
+                <input
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp"
+                  className="hidden"
+                  onChange={(event) => {
+                    void pickQuestionImage(event.target.files?.[0] ?? null);
+                    event.target.value = "";
+                  }}
+                />
+              </label>
+              {questionImage.trim() && (
+                <div className="flex items-start gap-2">
+                  <img
+                    src={promptImageUrl(questionImage.trim())}
+                    alt="Görsel önizleme"
+                    className="max-h-40 flex-1 rounded-lg border border-line bg-white object-contain"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setQuestionImage("")}
+                    className="rounded-lg p-1.5 text-faint transition hover:bg-[#fdf0f0] hover:text-danger"
+                    aria-label="Görseli kaldır"
+                  >
+                    <Trash2 className="size-3.5" />
+                  </button>
+                </div>
+              )}
+            </div>
           </Field>
 
           <div className="space-y-2">
