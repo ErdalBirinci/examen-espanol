@@ -241,6 +241,8 @@ The anon key is designed to be public and is constrained by RLS. **Never put a `
    - [`20261110_legacy_email_check_stub.sql`](supabase/migrations/20261110_legacy_email_check_stub.sql) — constant stub so frontends built before open registration keep working; it can be dropped once the current build is deployed.
    - [`20261111_listening_order.sql`](supabase/migrations/20261111_listening_order.sql) — listening questions keep the administrator's `position` order in the draft and in the exam bundle.
    - [`20261112_assign_without_schedule.sql`](supabase/migrations/20261112_assign_without_schedule.sql) — assignments go through the `admin_assign_exams` function (fixes the RLS insert error) and no longer carry a due date or duration.
+   - [`20261205_listening_question_images.sql`](supabase/migrations/20261205_listening_question_images.sql) — listening questions carry an optional picture: uploaded from the console and shown to the candidate next to the question.
+   - [`20261205_a2_bank_and_listening_fix.sql`](supabase/migrations/20261205_a2_bank_and_listening_fix.sql) — one-step content repair: installs `admin_delete_listening_item` (deleting a listening track now detaches the drafts/attempts that reference it instead of failing with a foreign-key error), removes the A2 track at position 4 together with its audio file, and replaces the ten sample A2 questions with the 50-question test bank and its answer key. It skips every part that is already done.
 
    The migrations are idempotent and safe to run again. After applying them, run `npm run verify:db` (reads only the public anon key). It checks the RPCs, audit tables and rubric columns, and also probes the public security surface: practice-mode answer keys, anonymous writes to `attempts`, draft ownership, admin RPC permissions, table RLS and storage bucket access.
 4. Create the administrator account in **Authentication → Users → Add user**:
@@ -258,7 +260,8 @@ The anon key is designed to be public and is constrained by RLS. **Never put a `
      set username = excluded.username, role = 'admin';
    ```
 
-6. Optional: run [`supabase/seed.sql`](supabase/seed.sql) to insert 10 sample questions and one writing/speaking prompt per level. Listening audio still needs to be uploaded from the admin console.
+6. Optional: run [`supabase/seed.sql`](supabase/seed.sql) to insert ten sample questions per level (A2 comes with the full 50-question bank) and one writing/speaking prompt per level. Listening audio still needs to be uploaded from the admin console.
+   On an existing project everything above is a single step: open **SQL Editor**, run [`20261205_a2_bank_and_listening_fix.sql`](supabase/migrations/20261205_a2_bank_and_listening_fix.sql) once and reload the admin console. It removes the sample A2 questions, loads the 50-question bank and clears the blocked A2 listening track.
 7. Copy **Project URL** and the **anon public** key from **Project Settings → API** into `.env`.
 
 > The admin login maps the username to `<username>@examen.local`. The password is never stored in the repository.
@@ -338,15 +341,17 @@ The `404.html` fallback is required because GitHub Pages has no server-side rewr
 
 ## When candidates cannot register
 
-Registration needs only an e-mail address and an 8-character password; an administrator assigns the exam afterwards. When the form refuses, it names the reason:
+Registration needs only an e-mail address and an 8-character password; an administrator assigns the exam afterwards. The candidate interface is Spanish, so these messages are Spanish too (the admin console keeps Turkish):
 
 | Message | Meaning | What to do |
 | --- | --- | --- |
-| Sunucuya şu anda ulaşılamıyor (+ *Tekrar dene*) | The project did not answer: a network drop, a 5xx response or a paused Supabase project. It is not a password problem, and the typed values are kept. | Check the project in the Supabase dashboard, unpause it if needed, then retry. |
-| Bu e-posta ile zaten bir hesap var | The address is already registered, so the earlier sign-up went through. | Use *Iniciar sesión*, or send a password reset. |
-| Çok fazla deneme yapıldı | The Auth rate limit (30 requests per hour per IP by default). A whole classroom behind one NAT address can reach it. | Wait a few minutes or raise the limit under Auth → Rate limits. |
-| Yeni kayıtlar şu anda kapalı | `disable_signup` is enabled for the project. | Enable e-mail sign-ups under Auth → Providers → Email. |
-| E-posta adresi henüz doğrulanmadı | *Confirm email* is on and the confirmation link was never used. | Disable confirmation, or add a custom SMTP provider and confirm the address under Auth → Users. The built-in mailer only reaches project members. |
+| Ahora mismo no podemos conectar con el servidor (+ *Reintentar*) | The project did not answer: a network drop, a 5xx response or a paused Supabase project. It is not a password problem, and the typed values are kept. | Check the project in the Supabase dashboard, unpause it if needed, then retry. |
+| Ya existe una cuenta con este correo | The address is already registered, so the earlier sign-up went through. | Use *Iniciar sesión*, or send a password reset. |
+| Se han hecho demasiados intentos | The Auth rate limit (30 requests per hour per IP by default). A whole classroom behind one NAT address can reach it. | Wait a few minutes or raise the limit under Auth → Rate limits. |
+| El registro está cerrado en este momento | `disable_signup` is enabled for the project. | Enable e-mail sign-ups under Auth → Providers → Email. |
+| Tu correo todavía no está confirmado | *Confirm email* is on and the confirmation link was never used. | Disable confirmation, or add a custom SMTP provider and confirm the address under Auth → Users. The built-in mailer only reaches project members. |
+
+Every other screen (exam, practice, results, admin lists) shows the same outage wording instead of a raw `Failed to fetch`, because `errorMessage()` maps network and 5xx failures to one shared notice.
 
 A short outage no longer signs a candidate out of `/cuenta`: the stored session is read first, and a failed verification is treated as "still signed in" only while the service is unreachable.
 
