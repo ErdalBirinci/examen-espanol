@@ -1238,14 +1238,43 @@ export async function saveListening(input: ListeningInput): Promise<void> {
  * removed instead of failing with a raw foreign-key error. Databases without
  * the helper function keep the old direct delete.
  */
+/** Removes stored files; a missing object must never fail the row operation. */
+async function removeMedia(paths: Array<string | null | undefined>): Promise<void> {
+  const unique = [...new Set(paths.filter((path): path is string => Boolean(path?.trim())))];
+  if (unique.length === 0) return;
+  await supabase.storage.from(MEDIA_BUCKET).remove(unique);
+}
+
+async function currentQuestionImage(id: string): Promise<string | null> {
+  const { data } = await supabase
+    .from("listening_questions")
+    .select("image_path")
+    .eq("id", id)
+    .maybeSingle();
+  return (data as { image_path?: string | null } | null)?.image_path ?? null;
+}
+
+/** Pictures of a track's questions, read before the rows cascade away. */
+async function trackQuestionImages(itemId: string): Promise<string[]> {
+  const { data } = await supabase
+    .from("listening_questions")
+    .select("image_path")
+    .eq("item_id", itemId);
+  return ((data ?? []) as { image_path?: string | null }[])
+    .map((row) => row.image_path)
+    .filter((path): path is string => Boolean(path?.trim()));
+}
+
 export async function deleteListening(item: ListeningItem): Promise<void> {
+  const images = await trackQuestionImages(item.id);
+
   const { data, error } = await supabase.rpc("admin_delete_listening_item", {
     p_item_id: item.id,
   });
 
   if (!error) {
     const stored = typeof data === "string" ? data.trim() : "";
-    await supabase.storage.from(MEDIA_BUCKET).remove([stored || item.audio_path]);
+    await removeMedia([stored || item.audio_path, ...images]);
     return;
   }
 
@@ -1282,7 +1311,7 @@ export async function deleteListening(item: ListeningItem): Promise<void> {
     }
     fail(`Dinleme kaydı silinemedi: ${detail}`);
   }
-  await supabase.storage.from(MEDIA_BUCKET).remove([item.audio_path]);
+  await removeMedia([item.audio_path, ...images]);
 }
 
 export async function listAllListeningQuestions(): Promise<ListeningQuestionAdmin[]> {
@@ -1317,12 +1346,16 @@ export interface ListeningQuestionInput {
 }
 
 export async function saveListeningQuestion(input: ListeningQuestionInput): Promise<void> {
+  const imagePath = input.image_path?.trim() || null;
+  // Replacing or clearing the picture leaves the previous file unreferenced.
+  const previousImage = input.id ? await currentQuestionImage(input.id) : null;
+
   const payload = {
     item_id: input.item_id,
     prompt: input.prompt.trim(),
     options: input.options.map((option) => option.trim()),
     correct_index: input.correct_index,
-    image_path: input.image_path?.trim() || null,
+    image_path: imagePath,
     position: input.position,
   };
   const query = input.id
@@ -1338,11 +1371,17 @@ export async function saveListeningQuestion(input: ListeningQuestionInput): Prom
     }
     fail(`Dinleme sorusu kaydedilemedi: ${error.message}`);
   }
+
+  if (previousImage && previousImage !== imagePath) {
+    await removeMedia([previousImage]);
+  }
 }
 
 export async function deleteListeningQuestion(id: string): Promise<void> {
+  const imagePath = await currentQuestionImage(id);
   const { error } = await supabase.from("listening_questions").delete().eq("id", id);
   if (error) fail(`Dinleme sorusu silinemedi: ${error.message}`);
+  await removeMedia([imagePath]);
 }
 
 export async function uploadListeningAudio(file: File): Promise<string> {
