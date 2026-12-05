@@ -5,7 +5,7 @@ import { listeningAudioUrl, promptImageUrl } from "../lib/api";
 import type { ListeningExam } from "../lib/types";
 import { cn } from "../lib/utils";
 
-const LETTERS = ["A", "B", "C", "D", "E", "F"];
+const LETTERS = ["A", "B", "C", "D", "E", "F", "G", "H", "I", "J"];
 
 export default function ListeningStep({
   listening,

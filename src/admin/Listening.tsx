@@ -19,9 +19,9 @@ import { ConfirmDialog, LevelTabs, PageHeader, Panel } from "./shared";
 import CandidateAnswers from "./CandidateAnswers";
 
 const MAX_BYTES = 50 * 1024 * 1024;
-const LETTERS = ["A", "B", "C", "D", "E", "F"];
+const LETTERS = ["A", "B", "C", "D", "E", "F", "G", "H", "I", "J"];
 const MIN_OPTIONS = 2;
-const MAX_OPTIONS = 6;
+const MAX_OPTIONS = 10;
 
 export default function Listening() {
   const [level, setLevel] = useState<Level>("A1");
