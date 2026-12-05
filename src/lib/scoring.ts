@@ -10,6 +10,21 @@ export const SECTION_MAX = {
 
 export const TOTAL_MAX = 100;
 
+/**
+ * What one correct listening answer is worth. The section is always marked out
+ * of 10, so the section's points split evenly between its questions: 2 each
+ * with the five A2 questions, 1 each with ten.
+ */
+export function listeningQuestionPoints(total: number | null | undefined): number | null {
+  if (!total || total <= 0) return null;
+  return Math.round((SECTION_MAX.listening / total) * 100) / 100;
+}
+
+/** Spanish decimal for copy: 2, 1,7. */
+export function formatPoints(value: number): string {
+  return String(value).replace(".", ",");
+}
+
 function numeric(value: number | null | undefined): number | null {
   if (value === null || value === undefined) return null;
   const parsed = Number(value);

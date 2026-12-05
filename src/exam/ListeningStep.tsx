@@ -2,6 +2,7 @@ import { Check, Headphones } from "lucide-react";
 import { SectionEmpty, StepFooter, StepHeader } from "./Shell";
 import AudioPlayer from "./AudioPlayer";
 import { listeningAudioUrl, promptImageUrl } from "../lib/api";
+import { formatPoints, listeningQuestionPoints } from "../lib/scoring";
 import type { ListeningExam } from "../lib/types";
 import { cn } from "../lib/utils";
 
@@ -46,13 +47,16 @@ export default function ListeningStep({
 
   const { item, questions } = listening;
   const answeredCount = questions.filter((entry) => answers[entry.id] !== undefined).length;
+  const pointsPerQuestion = listeningQuestionPoints(questions.length);
 
   return (
     <div>
       <StepHeader
         index={2}
         title="Comprensión Auditiva"
-        description="Escucha los diálogos y elige la respuesta de la mujer en cada uno. Puedes cambiar tus respuestas cuando quieras."
+        description={`Escucha los diálogos y elige la respuesta de la mujer en cada uno.${
+          pointsPerQuestion ? ` Cada respuesta correcta vale ${formatPoints(pointsPerQuestion)} puntos.` : ""
+        } Puedes cambiar tus respuestas cuando quieras.`}
         aside={
           <div className="glass-inset flex items-center gap-2 rounded-2xl px-4 py-2.5 text-[12px] text-muted">
             <Headphones className="size-4 text-accent" />

@@ -1,7 +1,7 @@
 import { drawAnswerSheetPages, type AnswerSheet } from "./answerReport";
 import { certificateGrade } from "./certificate";
 import { buildPdfFromJpegs, canvasToJpeg, type PdfImagePage } from "./pdf";
-import { resultBreakdown } from "./scoring";
+import { formatPoints, listeningQuestionPoints, resultBreakdown } from "./scoring";
 import type { AttemptResult } from "./types";
 
 /** A4 portrait at ~200 dpi; the rendered page is embedded in the PDF as one JPEG. */
@@ -274,9 +274,15 @@ export function drawResultReport(canvas: HTMLCanvasElement, result: AttemptResul
 
   /* ---------------- notes ---------------- */
   const newScale = result.scoring_version >= 2;
+  const listeningPoints = listeningQuestionPoints(result.listening_total);
+  const listeningNote = listeningPoints
+    ? `10 de comprensión auditiva (${formatPoints(listeningPoints)} ${
+        listeningPoints === 1 ? "punto" : "puntos"
+      } por pregunta)`
+    : "10 de comprensión auditiva";
   const notes = [
     newScale
-      ? "La puntuación global suma las cuatro secciones: 50 puntos de vocabulario y gramática (1 punto por pregunta), 10 de comprensión auditiva (1 punto por pregunta), 20 de expresión escrita (10 por cada una de las dos tareas) y 20 de expresión oral (10 por cada una de las dos partes: la grabación y la entrevista con el examinador)."
+      ? `La puntuación global suma las cuatro secciones: 50 puntos de vocabulario y gramática (1 punto por pregunta), ${listeningNote}, 20 de expresión escrita (10 por cada una de las dos tareas) y 20 de expresión oral (10 por cada una de las dos partes: la grabación y la entrevista con el examinador).`
       : "Este examen se evaluó con la escala anterior: cada sección se puntuó sobre 100 y la puntuación global se calculó con los pesos 40 / 20 / 20 / 20.",
     "La constancia de participación puede descargarse desde la consulta de resultados, con un código de verificación público. Documenta la asistencia al examen y no acredita nivel de competencia.",
   ];

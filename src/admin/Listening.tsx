@@ -14,6 +14,7 @@ import {
 } from "../lib/api";
 import type { Level, ListeningItem, ListeningQuestionAdmin } from "../lib/types";
 import { errorMessage, formatBytes } from "../lib/utils";
+import { formatPoints, listeningQuestionPoints } from "../lib/scoring";
 import { Button, EmptyState, Field, Modal, Notice, Spinner } from "../components/ui";
 import { ConfirmDialog, LevelTabs, PageHeader, Panel } from "./shared";
 import CandidateAnswers from "./CandidateAnswers";
@@ -88,6 +89,17 @@ export default function Listening() {
     }
     return map;
   }, [questions]);
+
+  // Cada acierto vale los 10 puntos del bloque repartidos entre sus preguntas;
+  // si hay varias grabaciones, manda la que está abierta.
+  const pointsPerQuestion = useMemo(() => {
+    const openCount = expanded ? (counts[expanded] ?? 0) : 0;
+    const total =
+      openCount > 0
+        ? openCount
+        : (items.map((item) => counts[item.id] ?? 0).find((count) => count > 0) ?? 0);
+    return listeningQuestionPoints(total);
+  }, [items, counts, expanded]);
 
   function openCreate() {
     setEditing(null);
@@ -277,7 +289,11 @@ export default function Listening() {
     <div>
       <PageHeader
         title="Dinleme"
-        description="Ses kaydını yükle, her sorunun kendi seçeneklerini ve doğru şıkkını belirle. Aday kaydı dinleyip her soruda doğru seçeneği işaretler; her soru 1 puan, bölüm 10 puandır."
+        description={
+          pointsPerQuestion
+            ? `Ses kaydını yükle, her sorunun kendi seçeneklerini ve doğru şıkkını belirle. Aday kaydı dinleyip her soruda doğru seçeneği işaretler; blok 10 puandır ve her doğru yanıt ${formatPoints(pointsPerQuestion)} puan kazandırır.`
+            : "Ses kaydını yükle, her sorunun kendi seçeneklerini ve doğru şıkkını belirle. Aday kaydı dinleyip her soruda doğru seçeneği işaretler; blok 10 puandır ve puan sorulara eşit dağıtılır."
+        }
         action={
           <Button onClick={openCreate} icon={<Plus className="size-4" />}>
             Ses kaydı ekle
@@ -539,7 +555,7 @@ export default function Listening() {
         open={questionOpen}
         onClose={() => setQuestionOpen(false)}
         title={editingQuestion ? "Dinleme sorusunu düzenle" : "Yeni dinleme sorusu"}
-        description="Soru metni, seçenekleri ve tek doğru şık. Her soru 1 puandır."
+        description="Soru metni, seçenekleri ve tek doğru şık. Blok 10 puan; puan sorulara eşit dağıtılır."
         footer={
           <>
             <Button variant="ghost" onClick={() => setQuestionOpen(false)}>
