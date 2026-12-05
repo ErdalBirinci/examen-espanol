@@ -25,7 +25,7 @@ import {
   signOutCandidate,
   type CandidateAccount,
 } from "../lib/api";
-import { SERVICE_DOWN_MESSAGE, isServiceUnavailable } from "../lib/apiErrors";
+import { isServiceUnavailable, serviceDownMessage } from "../lib/apiErrors";
 import { errorMessage } from "../lib/utils";
 
 const SECTIONS = [
@@ -354,9 +354,9 @@ export default function Welcome() {
                           <div className="flex items-start gap-2">
                             <WifiOff className="mt-0.5 size-3.5 shrink-0" />
                             <div className="min-w-0">
-                              <p className="font-semibold">Sunucuya şu anda ulaşılamıyor</p>
+                              <p className="font-semibold">El servidor no responde</p>
                               <p className="mt-1 text-[12px] leading-relaxed">
-                                {SERVICE_DOWN_MESSAGE}
+                                {serviceDownMessage("es")}
                               </p>
                               <button
                                 type="button"
@@ -365,7 +365,7 @@ export default function Welcome() {
                                 className="mt-2 inline-flex items-center gap-1 text-[11.5px] font-semibold text-accent-ink underline underline-offset-2 disabled:opacity-40"
                               >
                                 <RefreshCw className="size-3" />
-                                Tekrar dene
+                                Reintentar
                               </button>
                             </div>
                           </div>

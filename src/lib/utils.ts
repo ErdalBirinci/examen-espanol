@@ -1,3 +1,5 @@
+import { isServiceUnavailable, serviceDownMessage } from "./apiErrors";
+
 export function cn(...values: Array<string | false | null | undefined>): string {
   return values.filter(Boolean).join(" ");
 }
@@ -39,8 +41,18 @@ export function initials(fullName: string): string {
 }
 
 export function errorMessage(error: unknown): string {
-  if (error instanceof Error) return error.message;
-  if (typeof error === "string") return error;
+  // Kesinti her ekranda aynı dili konuşsun: ham "Failed to fetch" yerine
+  // sunucunun yanıt vermediğini söyleyen ortak metin gösterilir.
+  if (isServiceUnavailable(error)) return serviceDownMessage("tr");
+
+  if (error instanceof Error) {
+    if (isServiceUnavailable({ message: error.message })) return serviceDownMessage("tr");
+    return error.message;
+  }
+  if (typeof error === "string") {
+    if (isServiceUnavailable({ message: error })) return serviceDownMessage("tr");
+    return error;
+  }
   return "Beklenmeyen bir hata oluştu.";
 }
 

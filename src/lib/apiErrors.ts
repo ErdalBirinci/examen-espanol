@@ -1,11 +1,16 @@
 /**
- * Supabase hatalarını adayın anlayacağı mesaja çevirir.
+ * Supabase hatalarını kullanıcıya gösterilecek metne çevirir.
  *
- * GoTrue, ağ kesintisini ve sunucu arızasını da sıradan bir kimlik hatası gibi
+ * GoTrue, ağ kesintisini ve sunucu arızasını sıradan bir kimlik hatası gibi
  * döndürür; bu yüzden "Failed to fetch" ya da yanlış şifre mesajı, hizmet
  * kapalıyken kullanıcıyı yanlış yönlendiriyordu. Buradaki eşleme, kesintiyi
  * kimlik bilgisi hatasından ayırır.
+ *
+ * Aday ekranları İspanyolca konuştuğu için kimlik metinleri iki dilde tutulur;
+ * yönetim paneli Türkçe varsayılanı kullanır.
  */
+
+export type UiLanguage = "tr" | "es";
 
 interface ErrorLike {
   message?: string | null;
@@ -15,8 +20,10 @@ interface ErrorLike {
   status?: number | null;
 }
 
-export const SERVICE_DOWN_MESSAGE =
-  "Sunucuya şu anda ulaşılamıyor. İnternetin açık olsa bile hizmet kısa süreliğine yanıt vermiyor olabilir; birkaç dakika sonra yeniden dene. Yazdıkların kaybolmadı.";
+const SERVICE_DOWN: Record<UiLanguage, string> = {
+  tr: "Sunucuya şu anda ulaşılamıyor. İnternetin açık olsa bile hizmet kısa süreliğine yanıt vermiyor olabilir; birkaç dakika sonra yeniden dene. Yazdıkların kaybolmadı.",
+  es: "Ahora mismo no podemos conectar con el servidor. Comprueba tu conexión y vuelve a intentarlo en unos minutos; lo que has escrito se conserva.",
+};
 
 const SERVICE_PATTERNS =
   /failed to fetch|network ?error|load failed|fetch failed|econnrefused|enotfound|etimedout|timed out|timeout|upstream|web server is down|service unavailable|bad gateway|gateway time-?out|\b5(?:02|03|04|21)\b/i;
@@ -25,10 +32,14 @@ const AUTH_RETRYABLE_NAMES = /^(?:AuthRetryableFetchError|TypeError|AbortError)$
 
 /** Sunucuya hiç ulaşılamadığını ya da sunucunun 5xx döndürdüğünü söyler. */
 export class ServiceUnavailableError extends Error {
-  constructor(message = SERVICE_DOWN_MESSAGE) {
-    super(message);
+  constructor(language: UiLanguage = "tr") {
+    super(SERVICE_DOWN[language]);
     this.name = "ServiceUnavailableError";
   }
+}
+
+export function serviceDownMessage(language: UiLanguage = "tr"): string {
+  return SERVICE_DOWN[language];
 }
 
 export function isServiceUnavailable(error: unknown): boolean {
@@ -69,42 +80,88 @@ function codeOf(error: ErrorLike): string {
   return "";
 }
 
+const AUTH_MESSAGES: Record<
+  UiLanguage,
+  {
+    exists: string;
+    credentials: string;
+    unconfirmed: string;
+    weak: string;
+    rate: string;
+    closed: string;
+    invalidEmail: string;
+    same: string;
+    expired: string;
+    unknown: string;
+  }
+> = {
+  tr: {
+    exists: "Bu e-posta ile zaten bir hesap var. “Iniciar sesión” sekmesinden giriş yapmayı dene.",
+    credentials: "E-posta veya şifre hatalı.",
+    unconfirmed:
+      "E-posta adresi henüz doğrulanmadı. Gelen kutundaki onay bağlantısını aç; bağlantı gelmediyse yönetici hesabı doğrulayabilir.",
+    weak: "Şifre çok zayıf. En az 8 karakter kullan ve harf ile rakamı karıştır.",
+    rate: "Çok fazla deneme yapıldı. Birkaç dakika bekleyip yeniden dene.",
+    closed: "Yeni kayıtlar şu anda kapalı. Yöneticiyle iletişime geç.",
+    invalidEmail: "Bu e-posta adresi kabul edilmedi. Adresi kontrol edip yeniden dene.",
+    same: "Yeni şifre bir öncekiyle aynı olamaz.",
+    expired: "Bağlantının süresi dolmuş. Yeni bir bağlantı isteyip yeniden dene.",
+    unknown: "bilinmeyen hata",
+  },
+  es: {
+    exists: "Ya existe una cuenta con este correo. Prueba a iniciar sesión.",
+    credentials: "El correo o la contraseña no son correctos.",
+    unconfirmed:
+      "Tu correo todavía no está confirmado. Abre el enlace del mensaje que te enviamos; si no llegó, tu centro puede confirmar la cuenta.",
+    weak: "La contraseña es demasiado débil. Usa al menos 8 caracteres, combinando letras y números.",
+    rate: "Se han hecho demasiados intentos. Espera unos minutos y vuelve a intentarlo.",
+    closed: "El registro está cerrado en este momento. Ponte en contacto con tu centro.",
+    invalidEmail: "Ese correo no es válido. Revísalo y vuelve a intentarlo.",
+    same: "La nueva contraseña no puede ser igual que la anterior.",
+    expired: "El enlace ha caducado. Solicita uno nuevo e inténtalo otra vez.",
+    unknown: "error desconocido",
+  },
+};
+
 /**
  * Kimlik doğrulama hatasını kullanıcıya gösterilecek metne çevirir.
  * `fallback` yalnız eşlenmeyen hatalarda kullanılır.
  */
-export function authErrorMessage(error: unknown, fallback: string): string {
-  if (isServiceUnavailable(error)) return SERVICE_DOWN_MESSAGE;
+export function authErrorMessage(
+  error: unknown,
+  fallback: string,
+  language: UiLanguage = "tr",
+): string {
+  if (isServiceUnavailable(error)) return serviceDownMessage(language);
 
   const candidate = (error ?? {}) as ErrorLike;
   const code = codeOf(candidate);
+  const text = AUTH_MESSAGES[language];
 
   switch (code) {
     case "user_already_exists":
     case "email_exists":
-      return "Bu e-posta ile zaten bir hesap var. “Iniciar sesión” sekmesinden giriş yapmayı dene.";
+      return text.exists;
     case "invalid_credentials":
-      return "E-posta veya şifre hatalı.";
+      return text.credentials;
     case "email_not_confirmed":
-      return "E-posta adresi henüz doğrulanmadı. Gelen kutundaki onay bağlantısını aç; bağlantı gelmediyse yönetici hesabı doğrulayabilir.";
+      return text.unconfirmed;
     case "weak_password":
-      return "Şifre çok zayıf. En az 8 karakter kullan ve harf ile rakamı karıştır.";
+      return text.weak;
     case "over_request_rate_limit":
     case "over_email_send_rate_limit":
-      return "Çok fazla deneme yapıldı. Birkaç dakika bekleyip yeniden dene.";
+      return text.rate;
     case "signup_disabled":
     case "email_provider_disabled":
-      return "Yeni kayıtlar şu anda kapalı. Yöneticiyle iletişime geç.";
+      return text.closed;
     case "email_address_invalid":
-      return "Bu e-posta adresi kabul edilmedi. Adresi kontrol edip yeniden dene.";
+      return text.invalidEmail;
     case "same_password":
-      return "Yeni şifre bir öncekiyle aynı olamaz.";
+      return text.same;
     case "otp_expired":
     case "session_not_found":
-      return "Bağlantının süresi dolmuş. Yeni bir bağlantı isteyip yeniden dene.";
-    default: {
-      const message = messageOf(candidate) || "bilinmeyen hata";
-      return `${fallback}: ${message}`;
-    }
+      return text.expired;
+    default:
+      return `${fallback}: ${messageOf(candidate) || text.unknown}`;
   }
 }

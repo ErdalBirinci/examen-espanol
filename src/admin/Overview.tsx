@@ -28,7 +28,7 @@ export default function Overview() {
         setAttempts(rows);
         setContent(stats);
       })
-      .catch((err: Error) => setError(err.message))
+      .catch((err: unknown) => setError(errorMessage(err)))
       .finally(() => setLoading(false));
   }, []);
 

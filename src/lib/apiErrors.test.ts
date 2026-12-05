@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
-  SERVICE_DOWN_MESSAGE,
   ServiceUnavailableError,
   authErrorMessage,
   isServiceUnavailable,
+  serviceDownMessage,
 } from "./apiErrors";
 
 describe("isServiceUnavailable", () => {
@@ -25,12 +25,17 @@ describe("isServiceUnavailable", () => {
     expect(isServiceUnavailable(new ServiceUnavailableError())).toBe(true);
     expect(isServiceUnavailable(null)).toBe(false);
   });
+
+  it("carries the message of the language it was raised in", () => {
+    expect(new ServiceUnavailableError("tr").message).toBe(serviceDownMessage("tr"));
+    expect(new ServiceUnavailableError("es").message).toBe(serviceDownMessage("es"));
+  });
 });
 
 describe("authErrorMessage", () => {
   it("explains an outage instead of blaming the password", () => {
     expect(authErrorMessage(new TypeError("Failed to fetch"), "Giriş yapılamadı")).toBe(
-      SERVICE_DOWN_MESSAGE,
+      serviceDownMessage("tr"),
     );
   });
 
@@ -65,6 +70,39 @@ describe("authErrorMessage", () => {
   it("falls back to the caller's prefix for unmapped failures", () => {
     expect(authErrorMessage({ message: "unexpected_failure" }, "Kayıt tamamlanamadı")).toBe(
       "Kayıt tamamlanamadı: unexpected_failure",
+    );
+  });
+});
+
+describe("authErrorMessage in Spanish", () => {
+  it("translates the same codes the candidate can hit", () => {
+    expect(authErrorMessage({ code: "invalid_credentials" }, "fallo", "es")).toBe(
+      "El correo o la contraseña no son correctos.",
+    );
+    expect(
+      authErrorMessage({ code: "user_already_exists" }, "fallo", "es"),
+    ).toContain("Ya existe una cuenta");
+    expect(authErrorMessage({ code: "weak_password" }, "fallo", "es")).toContain(
+      "demasiado débil",
+    );
+    expect(authErrorMessage({ code: "over_request_rate_limit" }, "fallo", "es")).toContain(
+      "demasiados intentos",
+    );
+    expect(authErrorMessage({ code: "email_not_confirmed" }, "fallo", "es")).toContain(
+      "no está confirmado",
+    );
+    expect(authErrorMessage({ code: "signup_disabled" }, "fallo", "es")).toContain("cerrado");
+  });
+
+  it("explains an outage in Spanish", () => {
+    expect(authErrorMessage(new TypeError("Failed to fetch"), "fallo", "es")).toBe(
+      serviceDownMessage("es"),
+    );
+  });
+
+  it("keeps the Spanish prefix for unmapped failures", () => {
+    expect(authErrorMessage({ message: "unexpected_failure" }, "No hemos podido crear la cuenta", "es")).toBe(
+      "No hemos podido crear la cuenta: unexpected_failure",
     );
   });
 });
