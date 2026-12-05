@@ -388,7 +388,7 @@ export default function Users() {
     setDeleteError(null);
     try {
       const paths = detail.attempts
-        .map((attempt) => attempt.speaking_path)
+        .flatMap((attempt) => [attempt.speaking_path, attempt.speaking_path_2])
         .filter((path): path is string => Boolean(path));
       await deleteCandidateRecordings(paths);
       await deleteManagedCandidate(email);

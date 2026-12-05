@@ -15,6 +15,7 @@ export default function ReviewStep({
   minWords1,
   minWords2,
   hasRecording,
+  hasRecording2,
   submitting,
   error,
   onSubmit,
@@ -31,6 +32,7 @@ export default function ReviewStep({
   minWords1: number | null;
   minWords2: number | null;
   hasRecording: boolean;
+  hasRecording2?: boolean;
   submitting: boolean;
   error: string | null;
   onSubmit: () => void;
@@ -53,6 +55,9 @@ export default function ReviewStep({
   }
   if (!hasRecording) {
     warnings.push("No has adjuntado ninguna grabación para la expresión oral.");
+  }
+  if (hasRecording2 === false) {
+    warnings.push("No has adjuntado la grabación de la parte 2 de la expresión oral.");
   }
 
   return (

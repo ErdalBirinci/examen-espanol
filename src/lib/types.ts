@@ -169,6 +169,8 @@ export interface Attempt {
   writing_text_2: string | null;
   speaking_path: string | null;
   speaking_duration: number | null;
+  speaking_path_2?: string | null;
+  speaking_duration_2?: number | null;
   listening_score: number | null;
   writing_part1_score: number | null;
   writing_part2_score: number | null;

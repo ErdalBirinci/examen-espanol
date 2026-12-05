@@ -114,6 +114,8 @@ export interface SubmitAttemptInput {
   writingText2: string;
   speakingPath: string | null;
   speakingDuration: number | null;
+  speakingPath2?: string | null;
+  speakingDuration2?: number | null;
   assignmentId: string;
   draftToken: string;
 }
@@ -121,7 +123,7 @@ export interface SubmitAttemptInput {
 export async function submitAttempt(input: SubmitAttemptInput): Promise<string> {
   // Validation, rate limiting and scoring all happen inside Postgres; the
   // browser no longer writes to attempts directly.
-  const { data, error } = await supabase.rpc("submit_attempt", {
+  const baseParams = {
     p_level: input.level,
     p_full_name: `${input.candidate.firstName} ${input.candidate.lastName}`.trim(),
     p_email: input.candidate.email.trim().toLowerCase(),
@@ -133,7 +135,19 @@ export async function submitAttempt(input: SubmitAttemptInput): Promise<string> 
     p_speaking_duration: input.speakingDuration,
     p_assignment_id: input.assignmentId,
     p_draft_token: input.draftToken,
+  };
+
+  let { data, error } = await supabase.rpc("submit_attempt", {
+    ...baseParams,
+    p_speaking_path_2: input.speakingPath2 ?? null,
+    p_speaking_duration_2: input.speakingDuration2 ?? null,
   });
+
+  // Veritabanı henüz ikinci kayıt imzasına geçmediyse (migration çalışmamış)
+  // eski imzayla gönder: yayın sırası sınav gönderimini kilitlemesin.
+  if (error && isMissingFunction(error)) {
+    ({ data, error } = await supabase.rpc("submit_attempt", baseParams));
+  }
 
   if (error) {
     const message = error.message ?? "";
@@ -768,6 +782,7 @@ export interface ManagedAttempt {
   certificate_issued_at: string | null;
   result_notified_at: string | null;
   speaking_path: string | null;
+  speaking_path_2?: string | null;
 }
 
 export interface ManagedDraft {

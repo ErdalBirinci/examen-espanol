@@ -285,19 +285,29 @@ function WritingAnswers({ attempt }: { attempt: Attempt }) {
 function SpeakingAnswers({ attempt }: { attempt: Attempt }) {
   const [audioUrl, setAudioUrl] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
+  const [audioUrl2, setAudioUrl2] = useState<string | null>(null);
+  const [failed2, setFailed2] = useState(false);
 
   useEffect(() => {
     let active = true;
-    if (!attempt.speaking_path) return;
-    void signedRecordingUrl(attempt.speaking_path).then((url) => {
-      if (!active) return;
-      if (url) setAudioUrl(url);
-      else setFailed(true);
-    });
+    if (attempt.speaking_path) {
+      void signedRecordingUrl(attempt.speaking_path).then((url) => {
+        if (!active) return;
+        if (url) setAudioUrl(url);
+        else setFailed(true);
+      });
+    }
+    if (attempt.speaking_path_2) {
+      void signedRecordingUrl(attempt.speaking_path_2).then((url) => {
+        if (!active) return;
+        if (url) setAudioUrl2(url);
+        else setFailed2(true);
+      });
+    }
     return () => {
       active = false;
     };
-  }, [attempt.speaking_path]);
+  }, [attempt.speaking_path, attempt.speaking_path_2]);
 
   return (
     <div className="space-y-3">
@@ -342,10 +352,36 @@ function SpeakingAnswers({ attempt }: { attempt: Attempt }) {
         <p className="text-[12px] text-faint">Ses kaydı yüklenmemiş.</p>
       )}
 
-      <p className="rounded-lg bg-[#fcfcfe] px-3 py-2 text-[11.5px] leading-relaxed text-muted ring-1 ring-line">
-        Bölüm 2 kayıt içermez; aday fotoğraf üzerine konuşur ve puanı yönetici canlı
-        değerlendirerek girer.
-      </p>
+      <div className="space-y-2 border-t border-line pt-3">
+        <p className="text-[11.5px] font-medium text-muted">Bölüm 2 kaydı</p>
+        {attempt.speaking_path_2 ? (
+          failed2 ? (
+            <p className="text-[12px] text-faint">Kayıt bağlantısı oluşturulamadı.</p>
+          ) : audioUrl2 ? (
+            <div className="flex flex-wrap items-center gap-2">
+              <audio controls preload="none" src={audioUrl2} className="h-9 w-full max-w-md" />
+              <a
+                href={audioUrl2}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-line px-2.5 py-1.5 text-[11.5px] font-medium text-muted transition hover:text-ink"
+              >
+                <Download className="size-3.5" />
+                İndir
+              </a>
+            </div>
+          ) : (
+            <p className="text-[12px] text-faint">Kayıt bağlantısı hazırlanıyor…</p>
+          )
+        ) : (
+          <p className="text-[12px] text-faint">Bölüm 2 için ses kaydı yüklenmemiş.</p>
+        )}
+        {attempt.speaking_duration_2 != null && (
+          <p className="text-[11.5px] text-faint">
+            Bölüm 2 kayıt süresi: {formatSeconds(attempt.speaking_duration_2)}
+          </p>
+        )}
+      </div>
     </div>
   );
 }

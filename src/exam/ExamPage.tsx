@@ -75,6 +75,7 @@ export default function ExamPage() {
   const [writing, setWriting] = useState("");
   const [writing2, setWriting2] = useState("");
   const [recording, setRecording] = useState<RecordingPayload | null>(null);
+  const [recording2, setRecording2] = useState<RecordingPayload | null>(null);
   const [startedAt, setStartedAt] = useState<number | null>(null);
   const [hydrated, setHydrated] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -320,6 +321,10 @@ export default function ExamPage() {
       if (recording) {
         speakingPath = await uploadSpeakingRecording(recording.blob, recording.extension);
       }
+      let speakingPath2: string | null = null;
+      if (recording2) {
+        speakingPath2 = await uploadSpeakingRecording(recording2.blob, recording2.extension);
+      }
       const id = await submitAttempt({
         candidate,
         level,
@@ -329,6 +334,8 @@ export default function ExamPage() {
         writingText2: writing2,
         speakingPath,
         speakingDuration: recording?.duration ?? null,
+        speakingPath2,
+        speakingDuration2: recording2?.duration ?? null,
         assignmentId: assignmentId ?? "",
         draftToken,
       });
@@ -357,6 +364,7 @@ export default function ExamPage() {
     writing,
     writing2,
     recording,
+    recording2,
     draftKey,
     sessionKey,
     draftCode,
@@ -499,6 +507,8 @@ export default function ExamPage() {
               prompts={bundle.speaking}
               value={recording}
               onChange={setRecording}
+              value2={recording2}
+              onChange2={setRecording2}
               onContinue={() => setStage("review")}
               onBack={() => setStage("writing")}
             />
@@ -523,6 +533,9 @@ export default function ExamPage() {
               minWords1={bundle.writing.find((prompt) => prompt.part === 1)?.min_words ?? null}
               minWords2={bundle.writing.find((prompt) => prompt.part === 2)?.min_words ?? null}
               hasRecording={Boolean(recording)}
+              hasRecording2={
+                Boolean(recording2) || !bundle.speaking.some((prompt) => prompt.part === 2)
+              }
               submitting={submitting}
               error={submitError}
               onSubmit={() => void handleSubmit()}

@@ -401,6 +401,7 @@ function AttemptDetail({
   const [listening, setListening] = useState<ListeningItem[]>([]);
   const [listeningQuestions, setListeningQuestions] = useState<ListeningQuestionAdmin[]>([]);
   const [audioUrl, setAudioUrl] = useState<string | null>(null);
+  const [audioUrl2, setAudioUrl2] = useState<string | null>(null);
   const [showAnswers, setShowAnswers] = useState(false);
   const [scores, setScores] = useState({
     part1: attempt.writing_part1_score?.toString() ?? "",
@@ -456,6 +457,10 @@ function AttemptDetail({
         if (attempt.speaking_path) {
           const url = await signedRecordingUrl(attempt.speaking_path);
           if (active) setAudioUrl(url);
+        }
+        if (attempt.speaking_path_2) {
+          const url2 = await signedRecordingUrl(attempt.speaking_path_2);
+          if (active) setAudioUrl2(url2);
         }
       } catch (err) {
         if (active) setError(errorMessage(err));
@@ -990,13 +995,38 @@ function AttemptDetail({
               Süre: {formatSeconds(attempt.speaking_duration)}
             </p>
           )}
-          {attempt.scoring_version >= 2 && (
+          {attempt.scoring_version >= 2 && !attempt.speaking_path_2 && (
             <p className="mt-2 rounded-lg bg-[#fcfcfe] px-3 py-2 text-[11.5px] leading-relaxed text-muted ring-1 ring-line">
-              Bölüm 2 kayıt içermez: aday fotoğraf üzerine konuşur, puanı yönetici canlı
-              değerlendirerek girer.
+              Bölüm 2 için kayıt yüklenmemiş; aday bu bölümde kayıt göndermemiş olabilir.
             </p>
           )}
         </Card>
+
+        {attempt.speaking_path_2 && (
+          <Card title="Konuşma · Bölüm 2 kaydı">
+            {audioUrl2 ? (
+              <div className="flex flex-wrap items-center gap-3">
+                <AudioWithSpeed src={audioUrl2} />
+                <a
+                  href={audioUrl2}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-line px-2.5 py-1.5 text-[11.5px] font-medium text-muted transition hover:text-ink"
+                >
+                  <Download className="size-3.5" />
+                  İndir
+                </a>
+              </div>
+            ) : (
+              <p className="text-[12px] text-faint">Kayıt bağlantısı hazırlanıyor…</p>
+            )}
+            {attempt.speaking_duration_2 != null && (
+              <p className="mt-1.5 text-[11px] text-faint">
+                Süre: {formatSeconds(attempt.speaking_duration_2)}
+              </p>
+            )}
+          </Card>
+        )}
 
         {attempt.integrity && <IntegritySummary integrity={attempt.integrity} />}
 
